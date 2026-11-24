@@ -468,4 +468,23 @@ describe('документы', () => {
     await user.click(screen.getByRole('button', { name: 'Încearcă din nou' }))
     expect(await screen.findByTitle('Previzualizare PDF')).toBeTruthy()
   })
+
+  it('второй PDF не собрался — первый остаётся готовым, пересобирается только второй', async () => {
+    vi.mocked(compilePdf)
+      .mockResolvedValueOnce(new TextEncoder().encode('%PDF-1.7'))
+      .mockRejectedValueOnce(new Error('offline'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const user = userEvent.setup()
+    render(<App />)
+    await fillSample(user)
+
+    await user.click(screen.getByRole('button', { name: 'Generează documentele' }))
+    await screen.findByRole('heading', { name: 'Documentele sunt gata' }, { timeout: 3000 })
+    expect(await screen.findByTitle('Previzualizare PDF')).toBeTruthy()
+    expect(compilePdf).toHaveBeenCalledTimes(2)
+
+    await user.selectOptions(screen.getByLabelText('Documentul'), '1')
+    expect(await screen.findByTitle('Previzualizare PDF')).toBeTruthy()
+    expect(compilePdf).toHaveBeenCalledTimes(3)
+  })
 })

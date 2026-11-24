@@ -208,16 +208,24 @@ function Editor({ session, onSwitch, onAbout, hidden }: EditorProps & { onAbout:
  * документы всё равно показываются: экран результата сообщит об ошибке и даст повторить.
  */
 async function withPdfs(docs: TypstDocument[]): Promise<TypstDocument[]> {
+  // Собранные PDF сохраняются при любой ошибке: пересобирать придётся только остальные.
+  const result = [...docs]
   try {
-    const { compilePdf } = await import('./typst/compiler')
-    const result: TypstDocument[] = []
+    const { compilePdf, TypstError } = await import('./typst/compiler')
     // По очереди: у компилятора один исходник /main.typ.
-    for (const doc of docs) result.push({ ...doc, pdf: await compilePdf(doc.source) })
-    return result
+    for (const [i, doc] of docs.entries()) {
+      try {
+        result[i] = { ...doc, pdf: await compilePdf(doc.source) }
+      } catch (e) {
+        // Не собрался шаблон — беда только этого документа; не загрузился компилятор — всех.
+        if (!(e instanceof TypstError)) throw e
+        console.error(e)
+      }
+    }
   } catch (e) {
     console.error(e)
-    return docs
   }
+  return result
 }
 
 /** Пути полей с ошибками: «property.address.street», «property.land.areas» (ошибка всей группы). */
