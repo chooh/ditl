@@ -94,8 +94,11 @@ type SectionsApi = {
   navigation: number
   /** Последний переход — внутри раздела: фокус на заголовок подэтапа, а не раздела. */
   withinSection: boolean
-  /** Открыть раздел и подэтап с первым из путей (например, ошибочных полей формы). */
-  openForPaths(paths: string[]): void
+  /**
+   * Открыть раздел и подэтап с первым из путей (например, ошибочных полей формы).
+   * Возвращает пути, которые принадлежат открытому подэтапу: среди них выбирают, куда поставить фокус.
+   */
+  openForPaths(paths: string[]): string[]
   /** Для только что загруженных значений: открыть первый неготовый раздел или проверку. */
   resume(values: unknown, confirmed: readonly string[]): void
   /** Тема подсказок открытого экрана. */
@@ -272,11 +275,12 @@ export function SectionsProvider<V>({ sections, schema, children }: Props<V>) {
         if (sub) touched[subKey(id, sub)] = true
       }
       setVisitedSubs((m) => ({ ...m, ...touched }))
-      if (!first) return
+      if (!first) return []
       const sub = subDefs(first).find((s) => paths.some((p) => owns(s, p))) ?? subDefs(first)[0]
       if (sub) setOpenSub((m) => ({ ...m, [first]: sub.id }))
       setWithinSection(false)
       setCurrent(first)
+      return sub ? paths.filter((p) => owns(sub, p)) : []
     },
     resume: (loaded, ids) => {
       const v = loaded as V

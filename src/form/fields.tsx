@@ -15,9 +15,17 @@ function useFieldError(name: FieldPath) {
   return getFieldState(name, formState).error?.message
 }
 
+/**
+ * Ошибка группы полей (например, «хотя бы одна площадь»): у неё нет своего поля, поэтому
+ * при неудачной отправке фокус получает само сообщение — его находят по data-error-for.
+ */
 export function ErrorText({ name }: { name: FieldPath }) {
   const message = useFieldError(name)
-  return message ? <p className="error">{message}</p> : null
+  return message ? (
+    <p className="error" data-error-for={name} tabIndex={-1}>
+      {message}
+    </p>
+  ) : null
 }
 
 type TextFieldProps = {

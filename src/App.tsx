@@ -1,7 +1,7 @@
 import { Button, Column, Grid, Header, HeaderGlobalBar, HeaderName, InlineNotification, Link, Loading, SkipToContent, Stack } from '@carbon/react'
 import { DocumentExport } from '@carbon/icons-react'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { FormProvider, useForm, useFormContext, type FieldErrors } from 'react-hook-form'
 import { loadLocalities } from './address/siruta'
@@ -124,15 +124,20 @@ function Editor({ session, onSwitch, onAbout, hidden }: EditorProps & { onAbout:
     resolver: zodResolver(dossierSchema),
     defaultValues: session.draft?.values ?? session.initial ?? emptyDossier(),
     mode: 'onTouched',
+    // Фокус при ошибке ставит DossierForm: у ошибки группы полей нет поля, которое нашёл бы react-hook-form.
+    shouldFocusError: false,
   })
   const [error, setError] = useState<string>()
   /** Последняя отправка не прошла проверку — показать, где ошибки, пока они есть. */
   const [submitFailed, setSubmitFailed] = useState(false)
   const [docs, setDocs] = useState<TypstDocument[]>()
+  /** Документы собираются — поверх формы оверлей. Не isSubmitting: тот включён и пока идёт проверка. */
+  const [generating, setGenerating] = useState(false)
 
   const onValid = async (data: Dossier) => {
     setError(undefined)
     setSubmitFailed(false)
+    setGenerating(true)
     try {
       // Шаблоны и логотип (~70 КБ) — отдельным чанком, только когда документы нужны;
       // справочник SIRUTA к этому времени обычно уже загружен полями адреса.
@@ -147,6 +152,8 @@ function Editor({ session, onSwitch, onAbout, hidden }: EditorProps & { onAbout:
     } catch (e) {
       console.error(e)
       setError('Documentele nu au putut fi pregătite. Încercați din nou.')
+    } finally {
+      setGenerating(false)
     }
   }
 
@@ -185,6 +192,7 @@ function Editor({ session, onSwitch, onAbout, hidden }: EditorProps & { onAbout:
             hidden={hidden || !!docs}
             onValid={onValid}
             onInvalid={() => setSubmitFailed(true)}
+            generating={generating}
             error={error}
             submitFailed={submitFailed}
           />
@@ -223,15 +231,26 @@ function errorPaths(errors: FieldErrors, prefix = ''): string[] {
   })
 }
 
+/**
+ * Фокус — на первое по порядку на экране из ошибочных полей (по name) и сообщений
+ * об ошибке группы полей (ErrorText, по data-error-for). Пути — из открытого подэтапа.
+ */
+function focusFirstError(form: HTMLFormElement, paths: string[]) {
+  if (paths.length === 0) return
+  const selector = paths.map((p) => `[name="${p}"], [data-error-for="${p}"]`).join(', ')
+  form.querySelector<HTMLElement>(selector)?.focus()
+}
+
 type DossierFormProps = EditorProps & {
   hidden: boolean
   onValid: (data: Dossier) => Promise<void>
   onInvalid: () => void
+  generating: boolean
   error: string | undefined
   submitFailed: boolean
 }
 
-function DossierForm({ session, onSwitch, hidden, onValid, onInvalid: onFailed, error, submitFailed }: DossierFormProps) {
+function DossierForm({ session, onSwitch, hidden, onValid, onInvalid: onFailed, generating, error, submitFailed }: DossierFormProps) {
   const form = useFormContext<DossierInput, unknown, Dossier>()
   const sections = useSections()
   const drafts = useDrafts(session, onSwitch)
@@ -242,19 +261,21 @@ function DossierForm({ session, onSwitch, hidden, onValid, onInvalid: onFailed, 
     if (reviewing) import('./typst/compiler').then((m) => m.loadCompiler()).catch(() => {})
   }, [reviewing])
 
+  const formRef = useRef<HTMLFormElement>(null)
   const onInvalid = (errors: FieldErrors) => {
-    // Синхронно открыть раздел и подэтап с первой ошибкой — сразу после этого react-hook-form
-    // ставит фокус на первое ошибочное поле, а в скрытый подэтап он не попадёт.
-    flushSync(() => sections.openForPaths(errorPaths(errors)))
+    // Синхронно открыть раздел и подэтап с первой ошибкой: в скрытый подэтап фокус не попадёт.
+    const targets = flushSync(() => sections.openForPaths(errorPaths(errors)))
+    if (formRef.current) focusFirstError(formRef.current, targets)
     onFailed()
   }
   // Сообщение следует за исправлениями: называет разделы, где ошибки остались, и исчезает с последней.
   const withErrors = sections.list.filter((s) => s.issues > 0).map((s) => s.step)
 
   return (
-    <form onSubmit={form.handleSubmit(onValid, onInvalid)} noValidate hidden={hidden}>
-      {/* Поверх формы, пока собираются документы. */}
-      {form.formState.isSubmitting && <Loading description="Se pregătesc documentele" />}
+    <form ref={formRef} onSubmit={form.handleSubmit(onValid, onInvalid)} noValidate hidden={hidden}>
+      {/* Поверх формы, пока собираются документы. Не на время проверки: ловушка фокуса Loading
+          забрала бы фокус у ошибки, а уходя, вернула бы его на кнопку отправки. */}
+      {generating && <Loading description="Se pregătesc documentele" />}
       <Stack gap={6}>
         {debugEnabled && (
           <div className="dev-tools">

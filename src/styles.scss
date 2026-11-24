@@ -122,6 +122,11 @@ body {
 .error {
   @include type.type-style('helper-text-01');
   color: theme.$text-error;
+
+  // Фокус ставится программно, как на заголовки шагов.
+  &:focus {
+    outline: none;
+  }
 }
 
 .subheading {

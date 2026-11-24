@@ -164,6 +164,21 @@ describe('мастер', () => {
     expect(screen.getByText(/conține erori/).closest('[role="alert"]')).toBeTruthy()
   })
 
+  it('ошибка группы полей: фокус на её сообщение в открытом подэтапе', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await fillSample(user)
+    await user.click(screen.getByRole('button', { name: 'Modifică: Imobilul: clădire și teren' }))
+    await goToSub(user, 'Terenul')
+    await user.clear(input('Terenuri cu construcții (m²)'))
+    await goTo(user, 'Verificare')
+
+    await user.click(screen.getByRole('button', { name: 'Generează documentele' }))
+
+    expect(currentSubStep()).toBe('Terenul')
+    expect(document.activeElement).toBe(screen.getByText('Completați suprafața cel puțin la o categorie de folosință'))
+  })
+
   it('сообщение об ошибках называет оставшиеся разделы и исчезает, когда ошибок нет', async () => {
     const user = userEvent.setup()
     render(<App />)
